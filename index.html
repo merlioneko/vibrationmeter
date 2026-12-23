@@ -23,6 +23,9 @@
     .error { color: #dc3545; font-size: 0.85em; min-height: 1.2em; margin-top: 4px; }
     #graph { width: 100%; height: 160px; display: block; background: #fafafa; border: 1px solid #ddd; border-radius: 5px; }
     .graph-caption { font-size: 0.8em; color: #888; margin-top: 4px; }
+    .graph-legend { font-size: 0.85em; margin-top: 6px; }
+    .graph-legend label { display: inline-block; margin: 0 6px; white-space: nowrap; }
+    .graph-legend .swatch { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin: 0 3px; }
     .section { margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee; text-align: left; }
     .section h3 { font-size: 1em; margin: 0 0 10px; }
     .field { margin-bottom: 10px; font-size: 0.9em; }
@@ -44,7 +47,13 @@
 
   <!-- 振動-時間グラフ -->
   <canvas id="graph"></canvas>
-  <div class="graph-caption">直近60秒の振動の大きさ（赤の点線がしきい値）</div>
+  <div class="graph-legend">
+    <label><input type="checkbox" data-series="v" data-color="#007bff" checked><span class="swatch"></span>合成</label>
+    <label><input type="checkbox" data-series="x" data-color="#fd7e14" checked><span class="swatch"></span>X</label>
+    <label><input type="checkbox" data-series="y" data-color="#28a745" checked><span class="swatch"></span>Y</label>
+    <label><input type="checkbox" data-series="z" data-color="#6f42c1" checked><span class="swatch"></span>Z</label>
+  </div>
+  <div class="graph-caption">直近60秒の振動の大きさ（X・Y・Z は各軸の値の絶対値。赤の点線は合成値のしきい値）</div>
 
   <!-- 感度の設定 -->
   <div style="margin: 20px 0 10px;">
@@ -102,21 +111,39 @@
   // 前回の判定からこれ以上空いたら、その間は数えない（画面消灯などで計測が止まっていたとみなす）
   const MAX_GAP_MS = 3000;
 
+  const AXES = ['x', 'y', 'z'];
+
   function createCounter(totalMs) {
-    return { totalMs: totalMs, lastTick: null, peak: 0, sumSq: 0, count: 0 };
+    const counter = { totalMs: totalMs, lastTick: null, peak: 0, sumSq: 0, count: 0, axes: {} };
+    for (const axis of AXES) counter.axes[axis] = { peak: 0, sumSq: 0 };
+    return counter;
   }
 
   function resetWindow(counter) {
     counter.peak = 0;
     counter.sumSq = 0;
     counter.count = 0;
+    for (const axis of AXES) {
+      counter.axes[axis].peak = 0;
+      counter.axes[axis].sumSq = 0;
+    }
   }
 
-  // センサー値を受け取るたびに呼ぶ。判定までの間の最大値と二乗和を覚えておく
-  function addSample(counter, value) {
+  // センサー値（3軸の加速度）を受け取るたびに呼ぶ。判定までの間の最大値と二乗和を、
+  // 合成値と各軸（絶対値）について覚えておく。戻り値は合成値
+  function addSample(counter, x, y, z) {
+    const value = Math.sqrt(x * x + y * y + z * z);
     if (value > counter.peak) counter.peak = value;
     counter.sumSq += value * value;
     counter.count++;
+    const components = { x: Math.abs(x), y: Math.abs(y), z: Math.abs(z) };
+    for (const axis of AXES) {
+      const w = counter.axes[axis];
+      const a = components[axis];
+      if (a > w.peak) w.peak = a;
+      w.sumSq += a * a;
+    }
+    return value;
   }
 
   // 計測を開始・再開するときに呼ぶ。停止前の値は持ち越さない
@@ -127,12 +154,19 @@
 
   // 判定ごとに呼ぶ。前回の判定からの最大値がしきい値以上なら、経過時間を積算する
   // 戻り値: { result: 'active'（稼働）/ 'idle'（振動なし）/ 'nodata'（センサー値が届いていない）,
-  //          peak: 最大値, rms: 二乗平均平方根, count: 受け取ったセンサー値の数 }
+  //          peak: 最大値, rms: 二乗平均平方根, count: 受け取ったセンサー値の数,
+  //          axes: { x: { peak, rms }, y: {...}, z: {...} } 各軸の絶対値の最大値と RMS }
+  // 判定に使うのは合成値の最大値だけで、各軸の値は記録用
   function tick(counter, now, threshold) {
     const elapsed = now - counter.lastTick;
     const peak = counter.peak;
     const count = counter.count;
     const rms = count > 0 ? Math.sqrt(counter.sumSq / count) : 0;
+    const axes = {};
+    for (const axis of AXES) {
+      const w = counter.axes[axis];
+      axes[axis] = { peak: w.peak, rms: count > 0 ? Math.sqrt(w.sumSq / count) : 0 };
+    }
     counter.lastTick = now;
     resetWindow(counter);
 
@@ -145,7 +179,7 @@
       result = 'active';
       if (elapsed > 0 && elapsed <= MAX_GAP_MS) counter.totalMs += elapsed;
     }
-    return { result: result, peak: peak, rms: rms, count: count };
+    return { result: result, peak: peak, rms: rms, count: count, axes: axes };
   }
 
   // しきい値の入力を解釈する。正の数でなければ null
@@ -182,15 +216,26 @@
     return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
   }
 
+  // 各軸の最大値・RMS の列。軸ごとの値がない古い記録は空欄にする
+  function axisFields(axes) {
+    const fields = [];
+    for (const axis of AXES) {
+      const a = axes && axes[axis];
+      fields.push(a ? a.peak.toFixed(3) : '', a ? a.rms.toFixed(3) : '');
+    }
+    return fields;
+  }
+
   // 1秒ごとの記録と機器情報から CSV の文字列を作る（BOM は付けない）
   function buildCsv(rows, machine) {
     const header = ['日時', '機械ID・名前', '取り付け位置', 'メモ', '最大値(m/s²)', 'RMS(m/s²)',
+      'X最大値(m/s²)', 'X RMS(m/s²)', 'Y最大値(m/s²)', 'Y RMS(m/s²)', 'Z最大値(m/s²)', 'Z RMS(m/s²)',
       'サンプル数', 'しきい値(m/s²)', '判定', '積算時間(秒)'];
     const lines = [header.map(csvField).join(',')];
     for (const row of rows) {
       lines.push([
         formatDateTime(row.t), machine.name, machine.position, machine.memo,
-        row.peak.toFixed(3), row.rms.toFixed(3), row.count, row.threshold,
+        row.peak.toFixed(3), row.rms.toFixed(3), ...axisFields(row.axes), row.count, row.threshold,
         RESULT_LABELS[row.result], Math.floor(row.totalMs / 1000)
       ].map(csvField).join(','));
     }
@@ -223,6 +268,7 @@
   const csvBtn = document.getElementById('csvBtn');
   const clearLogBtn = document.getElementById('clearLogBtn');
   const graph = document.getElementById('graph');
+  const seriesInputs = Array.from(document.querySelectorAll('.graph-legend input[data-series]'));
 
   let isRunning = false;
   let timerInterval = null;
@@ -361,7 +407,7 @@
   }
 
   // ----- 振動-時間グラフ -----
-  let samples = []; // { t: performance.now(), v: 振動の大きさ }
+  let samples = []; // { t: performance.now(), v: 合成値, x, y, z: 各軸の絶対値 }
   let graphFrame = null;
 
   function drawGraph() {
@@ -380,8 +426,14 @@
     const firstIndex = samples.findIndex((s) => s.t >= now - GRAPH_SPAN_MS);
     samples = firstIndex === -1 ? [] : samples.slice(firstIndex);
 
+    // 表示する線（合成値・各軸）。チェックを外した線は描かず、縦軸の上限にも含めない
+    const series = seriesInputs.filter((input) => input.checked)
+      .map((input) => ({ key: input.dataset.series, color: input.dataset.color }));
+
     let maxValue = 0;
-    for (const s of samples) if (s.v > maxValue) maxValue = s.v;
+    for (const s of samples) {
+      for (const line of series) if (s[line.key] > maxValue) maxValue = s[line.key];
+    }
     const yMax = Math.max(threshold * 1.5, maxValue * 1.1, 0.1);
     const top = 14;
     const bottom = height - 16;
@@ -414,16 +466,18 @@
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // 振動の大きさ
+    // 振動の大きさ。合成値を最後に描いて一番上に重ねる
     if (samples.length > 1) {
-      ctx.strokeStyle = '#007bff';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      samples.forEach((s, i) => {
-        if (i === 0) ctx.moveTo(toX(s.t), toY(s.v));
-        else ctx.lineTo(toX(s.t), toY(s.v));
-      });
-      ctx.stroke();
+      for (const line of series.slice().reverse()) {
+        ctx.strokeStyle = line.color;
+        ctx.lineWidth = line.key === 'v' ? 1.5 : 1;
+        ctx.beginPath();
+        samples.forEach((s, i) => {
+          if (i === 0) ctx.moveTo(toX(s.t), toY(s[line.key]));
+          else ctx.lineTo(toX(s.t), toY(s[line.key]));
+        });
+        ctx.stroke();
+      }
     }
   }
 
@@ -474,10 +528,9 @@
   function handleMotion(event) {
     const acc = event.acceleration;
     if (acc && acc.x !== null) {
-      // 3軸(X, Y, Z)の合成加速度を計算
-      const value = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
-      addSample(counter, value);
-      samples.push({ t: performance.now(), v: value });
+      // 3軸(X, Y, Z)の合成加速度と各軸の値を覚える
+      const value = addSample(counter, acc.x, acc.y, acc.z);
+      samples.push({ t: performance.now(), v: value, x: Math.abs(acc.x), y: Math.abs(acc.y), z: Math.abs(acc.z) });
       currentVib.textContent = value.toFixed(2);
     }
   }
@@ -500,7 +553,7 @@
       updateDisplay();
       saveState();
       appendLog({
-        t: Date.now(), peak: judged.peak, rms: judged.rms, count: judged.count,
+        t: Date.now(), peak: judged.peak, rms: judged.rms, axes: judged.axes, count: judged.count,
         threshold: threshold, result: judged.result, totalMs: counter.totalMs
       });
     }, TICK_MS);
@@ -589,6 +642,12 @@
   csvBtn.addEventListener('click', exportCsv);
   clearLogBtn.addEventListener('click', clearLog);
   window.addEventListener('resize', () => { if (!isRunning) drawGraph(); });
+
+  // グラフの線の表示・非表示
+  for (const input of seriesInputs) {
+    input.nextElementSibling.style.background = input.dataset.color;
+    input.addEventListener('change', () => { if (!isRunning) drawGraph(); });
+  }
 
   loadState();
   updateDisplay();
