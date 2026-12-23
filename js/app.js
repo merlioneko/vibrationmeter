@@ -49,7 +49,7 @@ function loadState() {
       };
     }
   } catch (error) {
-    storageStatus.textContent = '※保存データを読み込めませんでした。積算は 0 から始まります。';
+    storageStatus.textContent = t('storage.loadFailed');
   }
   thresholdInput.value = threshold;
   machineNameInput.value = machine.name;
@@ -61,7 +61,7 @@ function saveState() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify({ totalMs: counter.totalMs, threshold: threshold, machine: machine }));
   } catch (error) {
-    storageStatus.textContent = '※積算時間を保存できません（プライベートブラウズ等）。ページを閉じると積算が消えます。';
+    storageStatus.textContent = t('storage.saveFailed');
   }
 }
 
@@ -89,7 +89,7 @@ async function openLogDb() {
     await trimLog();
   } catch (error) {
     logDb = null;
-    logStatus.textContent = '※この端末では記録を保存できません（プライベートブラウズ等）。';
+    logStatus.textContent = t('log.unavailable');
   }
 }
 
@@ -99,7 +99,7 @@ async function refreshLogCount() {
 }
 
 function updateLogStatus() {
-  logStatus.textContent = `記録: ${logCount}件（計測時間 ${formatDuration(logCount * 1000)} 相当）`;
+  logStatus.textContent = t('log.status', { count: logCount, duration: formatDuration(logCount * 1000) });
 }
 
 async function trimLog() {
@@ -118,7 +118,7 @@ function appendLog(row) {
     }
     updateLogStatus();
   }).catch(() => {
-    logStatus.textContent = '※記録を保存できませんでした（端末の空き容量を確認してください）。';
+    logStatus.textContent = t('log.saveFailed');
   });
 }
 
@@ -128,12 +128,12 @@ function safeFileName(text) {
 
 async function exportCsv() {
   if (!logDb) {
-    alert('この端末では記録を保存できないため、書き出せません。');
+    alert(t('csv.unavailable'));
     return;
   }
   const rows = await idbRequest(logStore('readonly').getAll());
   if (rows.length === 0) {
-    alert('記録がありません。計測すると1秒ごとに記録されます。');
+    alert(t('csv.empty'));
     return;
   }
   const csv = buildCsv(rows, machine);
@@ -155,7 +155,7 @@ async function exportCsv() {
 
 async function clearLog() {
   if (!logDb) return;
-  if (!confirm('振動の記録をすべて消去します。積算時間は消えません。よろしいですか？')) return;
+  if (!confirm(t('confirm.clearLog'))) return;
   await idbRequest(logStore('readwrite').clear());
   await refreshLogCount();
 }
@@ -201,9 +201,9 @@ function drawGraph() {
   ctx.textAlign = 'left';
   ctx.fillText(`${yMax.toFixed(2)} m/s²`, 4, 1);
   ctx.textBaseline = 'bottom';
-  ctx.fillText('60秒前', 4, height - 1);
+  ctx.fillText(t('graph.ago'), 4, height - 1);
   ctx.textAlign = 'right';
-  ctx.fillText('現在', width - 4, height - 1);
+  ctx.fillText(t('graph.now'), width - 4, height - 1);
   ctx.strokeStyle = '#ddd';
   ctx.lineWidth = 1;
   ctx.beginPath();
@@ -248,18 +248,18 @@ function stopGraphLoop() {
 // ----- 画面の自動消灯防止 -----
 async function requestWakeLock() {
   if (!('wakeLock' in navigator)) {
-    wakeStatus.textContent = '※この端末は画面の自動消灯を止められません。スマホの「自動ロック（画面消灯）」をオフにしてご使用ください。';
+    wakeStatus.textContent = t('wake.unsupported');
     return;
   }
   try {
     wakeLock = await navigator.wakeLock.request('screen');
-    wakeStatus.textContent = '計測中は画面の自動消灯を止めています。';
+    wakeStatus.textContent = t('wake.active');
     wakeLock.addEventListener('release', () => {
       wakeLock = null;
-      if (isRunning) wakeStatus.textContent = '※画面の自動消灯防止が解除されました。画面に戻ると再開します。';
+      if (isRunning) wakeStatus.textContent = t('wake.released');
     });
   } catch (error) {
-    wakeStatus.textContent = '※画面の自動消灯を止められませんでした。スマホの「自動ロック（画面消灯）」をオフにしてご使用ください。';
+    wakeStatus.textContent = t('wake.failed');
   }
 }
 
@@ -295,13 +295,13 @@ function startTimer() {
   timerInterval = setInterval(() => {
     const judged = tick(counter, performance.now(), threshold);
     if (judged.result === 'active') {
-      statusEl.textContent = "稼働中（振動検知）";
+      statusEl.textContent = t('status.active');
       statusEl.className = "status active";
     } else if (judged.result === 'idle') {
-      statusEl.textContent = "待機中（振動なし）";
+      statusEl.textContent = t('status.idle');
       statusEl.className = "status idle";
     } else {
-      statusEl.textContent = "センサーの値が届いていません";
+      statusEl.textContent = t('status.noData');
       statusEl.className = "status warn";
     }
     updateDisplay();
@@ -323,7 +323,7 @@ thresholdInput.addEventListener('input', () => {
   const value = parseThreshold(thresholdInput.value.trim());
   if (value === null) {
     thresholdInput.classList.add('invalid');
-    thresholdError.textContent = `0 より大きい数を入力してください（現在は ${threshold} で判定中）`;
+    thresholdError.textContent = t('threshold.invalid', { threshold: threshold });
     return;
   }
   thresholdInput.classList.remove('invalid');
@@ -352,11 +352,11 @@ startBtn.addEventListener('click', async () => {
       try {
         const permission = await DeviceMotionEvent.requestPermission();
         if (permission !== 'granted') {
-          alert('加速度センサへのアクセスが許可されませんでした。');
+          alert(t('sensor.denied'));
           return;
         }
       } catch (error) {
-        alert('センサの許可取得中にエラーが発生しました: ' + error);
+        alert(t('sensor.error', { error: error }));
         return;
       }
     }
@@ -365,7 +365,7 @@ startBtn.addEventListener('click', async () => {
     window.addEventListener('devicemotion', handleMotion);
     startTimer();
     isRunning = true;
-    startBtn.textContent = "一時停止";
+    startBtn.textContent = t('button.pause');
     startBtn.style.background = "#ffc107";
     startBtn.style.color = "#000";
     graphLoop();
@@ -377,17 +377,17 @@ startBtn.addEventListener('click', async () => {
     stopGraphLoop();
     releaseWakeLock();
     saveState();
-    startBtn.textContent = "計測再開";
+    startBtn.textContent = t('button.resume');
     startBtn.style.background = "#007bff";
     startBtn.style.color = "#fff";
-    statusEl.textContent = "一時停止中";
+    statusEl.textContent = t('status.paused');
     statusEl.className = "status idle";
   }
 });
 
 // リセットボタンの処理
 resetBtn.addEventListener('click', () => {
-  if (!confirm('積算時間を 0 に戻します。元には戻せません。よろしいですか？')) return;
+  if (!confirm(t('confirm.reset'))) return;
   counter.totalMs = 0;
   saveState();
   updateDisplay();
@@ -403,6 +403,7 @@ for (const input of seriesInputs) {
   input.addEventListener('change', () => { if (!isRunning) drawGraph(); });
 }
 
+initI18n();
 loadState();
 updateDisplay();
 drawGraph();

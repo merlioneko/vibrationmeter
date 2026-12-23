@@ -19,9 +19,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## コードの構成（index.html）
 
-`index.html` は `js/counter-logic.js`、`js/app.js` の順に読み込む。見た目は `css/app.css`。
+`index.html` は `js/counter-logic.js`、`js/i18n.js`、`js/locales/ja.js`、`js/app.js` の順に読み込む。見た目は `css/app.css`。
 
 - `js/counter-logic.js`：画面・DOM・ブラウザ API に依存しない計測ロジック（`createCounter` / `startCounting` / `addSample` / `tick` / `parseThreshold` / 書式関数 / `buildCsv`）。テストはこのファイルを単体で読み込んで実行する前提なので、ここに DOM や `localStorage` などへの依存を持ち込まない。時刻は引数 `now` で受け取る
+- `js/i18n.js`：画面の言語の決定（`initI18n`）と文言の取り出し（`t`）。読み込んだだけでは DOM に触らない。辞書は `js/locales/<言語>.js`（今は `ja.js` のみ）
 - `js/app.js`：センサー（`handleMotion`）、1 秒ごとの判定（`startTimer`）、保存（`localStorage` / IndexedDB）、Wake Lock、canvas グラフ、画面更新
 - アンケートは `survey.html` / `css/survey.css` / `js/survey.js`
 
@@ -34,12 +35,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## 保存形式（変更時は事前確認）
 
 - `localStorage` キー `vibrationmeter.v1`：`{totalMs, threshold, machine: {name, position, memo}}`
+- `localStorage` キー `vibrationmeter.lang`：画面の言語（`ja` などの文字列）
 - IndexedDB：DB `vibrationmeter`、ストア `log`、キー `t`。24 時間より古い記録は 10 分ごとに削除
-- CSV：UTF-8 BOM 付き・CRLF、列構成は README の表のとおり
+- CSV：UTF-8 BOM 付き・CRLF、列構成は README の表のとおり。見出しと判定は画面の言語によらず英語に固定
 - アンケート：`localStorage` キー `vibrationmeter.survey.v1`
 
 ## 慣習
 
 - 画面の文言・コメント・README・コミット以外の文書は日本語
+- アプリの画面に出す文言は HTML や JS に直接書かず、`js/locales/ja.js` にキーを足して、HTML は `data-i18n` / `data-i18n-placeholder`、JS は `t('キー')` で使う（アンケートは対象外）
 - 機能や挙動を変えたら、同じコミットで `README.md` の該当箇所（画面の項目、仕組み、コードの構成の表、テスト、修正履歴、未確認の点）も更新する。これまでのコミットはすべてこの形
 - コミットメッセージは英語の 1 行要約

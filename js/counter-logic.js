@@ -104,7 +104,8 @@ function formatDateTime(epochMs) {
     `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
-const RESULT_LABELS = { active: '稼働', idle: '待機', nodata: 'センサー値なし' };
+// CSV の判定の表記。CSV は画面の言語によらず英語に固定する（集計で列名や値が変わらないように）
+const RESULT_LABELS = { active: 'Active', idle: 'Idle', nodata: 'No data' };
 
 function csvField(value) {
   const text = String(value);
@@ -121,11 +122,11 @@ function axisFields(axes) {
   return fields;
 }
 
-// 1秒ごとの記録と機器情報から CSV の文字列を作る（BOM は付けない）
+// 1秒ごとの記録と機器情報から CSV の文字列を作る（BOM は付けない。見出しと判定は英語に固定）
 function buildCsv(rows, machine) {
-  const header = ['日時', '機械ID・名前', '取り付け位置', 'メモ', '最大値(m/s²)', 'RMS(m/s²)',
-    'X最大値(m/s²)', 'X RMS(m/s²)', 'Y最大値(m/s²)', 'Y RMS(m/s²)', 'Z最大値(m/s²)', 'Z RMS(m/s²)',
-    'サンプル数', 'しきい値(m/s²)', '判定', '積算時間(秒)'];
+  const header = ['Datetime', 'Machine', 'Mount position', 'Memo', 'Peak(m/s²)', 'RMS(m/s²)',
+    'X peak(m/s²)', 'X RMS(m/s²)', 'Y peak(m/s²)', 'Y RMS(m/s²)', 'Z peak(m/s²)', 'Z RMS(m/s²)',
+    'Samples', 'Threshold(m/s²)', 'Result', 'Total(s)'];
   const lines = [header.map(csvField).join(',')];
   for (const row of rows) {
     lines.push([

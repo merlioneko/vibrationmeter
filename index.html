@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>機械稼働（振動）時間カウンター</title>
+  <title data-i18n="app.title">機械稼働（振動）時間カウンター</title>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
 
 <div class="card">
-  <h2>振動稼働タイマー</h2>
+  <h2 data-i18n="app.heading">振動稼働タイマー</h2>
 
-  <div id="status" class="status idle">停止中（待機）</div>
+  <div id="status" class="status idle" data-i18n="status.stopped">停止中（待機）</div>
 
   <!-- 累計時間の表示（時:分:秒） -->
   <div class="time" id="timeDisplay">00:00:00</div>
@@ -19,62 +19,64 @@
   <!-- 振動-時間グラフ -->
   <canvas id="graph"></canvas>
   <div class="graph-legend">
-    <label><input type="checkbox" data-series="v" data-color="#007bff" checked><span class="swatch"></span>合成</label>
+    <label><input type="checkbox" data-series="v" data-color="#007bff" checked><span class="swatch"></span><span data-i18n="graph.combined">合成</span></label>
     <label><input type="checkbox" data-series="x" data-color="#fd7e14" checked><span class="swatch"></span>X</label>
     <label><input type="checkbox" data-series="y" data-color="#28a745" checked><span class="swatch"></span>Y</label>
     <label><input type="checkbox" data-series="z" data-color="#6f42c1" checked><span class="swatch"></span>Z</label>
   </div>
-  <div class="graph-caption">直近60秒の振動の大きさ（X・Y・Z は各軸の値の絶対値。赤の点線は合成値のしきい値）</div>
+  <div class="graph-caption" data-i18n="graph.caption">直近60秒の振動の大きさ（X・Y・Z は各軸の値の絶対値。赤の点線は合成値のしきい値）</div>
 
   <!-- 感度の設定 -->
   <div style="margin: 20px 0 10px;">
-    <label>振動のしきい値 (m/s²):
+    <label><span data-i18n="threshold.label">振動のしきい値 (m/s²):</span>
       <input type="number" id="threshold" value="0.5" step="0.1" min="0.01" inputmode="decimal">
     </label>
     <div class="error" id="thresholdError"></div>
   </div>
 
-  <button id="startBtn">計測スタート</button>
-  <button id="resetBtn">リセット</button>
+  <button id="startBtn" data-i18n="button.start">計測スタート</button>
+  <button id="resetBtn" data-i18n="button.reset">リセット</button>
 
   <div class="info">
-    現在の振動の大きさ: <strong id="currentVib">0.00</strong> m/s²<br>
-    <span id="wakeStatus">計測中は画面の自動消灯を止めます（対応していない端末では、スマホの「自動ロック（画面消灯）」をオフにしてご使用ください）。</span><br>
-    <span id="storageStatus">積算時間はこの端末のブラウザに自動保存され、ページを開き直しても続きから数えます。</span>
+    <span data-i18n="info.currentVib">現在の振動の大きさ:</span> <strong id="currentVib">0.00</strong> m/s²<br>
+    <span id="wakeStatus" data-i18n="wake.default">計測中は画面の自動消灯を止めます（対応していない端末では、スマホの「自動ロック（画面消灯）」をオフにしてご使用ください）。</span><br>
+    <span id="storageStatus" data-i18n="storage.default">積算時間はこの端末のブラウザに自動保存され、ページを開き直しても続きから数えます。</span>
   </div>
 
   <!-- 対象機器の情報 -->
   <div class="section">
-    <h3>対象機器</h3>
+    <h3 data-i18n="machine.heading">対象機器</h3>
     <div class="field">
-      <label for="machineName">機械ID・名前</label>
-      <input type="text" id="machineName" placeholder="例: ミシン No.3">
+      <label for="machineName" data-i18n="machine.name">機械ID・名前</label>
+      <input type="text" id="machineName" placeholder="例: ミシン No.3" data-i18n-placeholder="machine.namePlaceholder">
     </div>
     <div class="field">
-      <label for="mountPosition">端末の取り付け位置</label>
-      <input type="text" id="mountPosition" placeholder="例: アーム上面・ケースなし">
+      <label for="mountPosition" data-i18n="machine.position">端末の取り付け位置</label>
+      <input type="text" id="mountPosition" placeholder="例: アーム上面・ケースなし" data-i18n-placeholder="machine.positionPlaceholder">
     </div>
     <div class="field">
-      <label for="machineMemo">メモ</label>
-      <textarea id="machineMemo" placeholder="例: 測定条件、布の種類など"></textarea>
+      <label for="machineMemo" data-i18n="machine.memo">メモ</label>
+      <textarea id="machineMemo" placeholder="例: 測定条件、布の種類など" data-i18n-placeholder="machine.memoPlaceholder"></textarea>
     </div>
   </div>
 
   <!-- 1秒ごとの記録 -->
   <div class="section">
-    <h3>振動の記録（CSV）</h3>
+    <h3 data-i18n="log.heading">振動の記録（CSV）</h3>
     <div class="info" style="margin-top: 0;">
-      計測中は1秒ごとに振動の大きさと判定を記録します（直近24時間分まで保存）。<br>
-      <span id="logStatus">記録: 0件</span>
+      <span data-i18n="log.description">計測中は1秒ごとに振動の大きさと判定を記録します（直近24時間分まで保存）。</span><br>
+      <span id="logStatus" data-i18n="log.initial">記録: 0件</span>
     </div>
     <div class="log-buttons">
-      <button id="csvBtn">CSVを書き出す</button>
-      <button id="clearLogBtn">記録を消去</button>
+      <button id="csvBtn" data-i18n="button.exportCsv">CSVを書き出す</button>
+      <button id="clearLogBtn" data-i18n="button.clearLog">記録を消去</button>
     </div>
   </div>
 </div>
 
 <script src="js/counter-logic.js"></script>
+<script src="js/i18n.js"></script>
+<script src="js/locales/ja.js"></script>
 <script src="js/app.js"></script>
 
 </body>
