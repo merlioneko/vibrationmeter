@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>機械稼働（振動）時間カウンター</title>
+  <style>
+    body { font-family: sans-serif; text-align: center; padding: 20px; background: #f4f4f9; }
+    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); max-width: 400px; margin: auto; }
+    .time { font-size: 2.5em; font-weight: bold; margin: 20px 0; color: #333; }
+    .status { padding: 8px; border-radius: 5px; font-weight: bold; margin-bottom: 15px; }
+    .active { background: #d4edda; color: #155724; }
+    .idle { background: #e2e3e5; color: #383d41; }
+    button { padding: 12px 20px; font-size: 1em; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
+    #startBtn { background: #007bff; color: white; }
+    #resetBtn { background: #dc3545; color: white; }
+    .info { font-size: 0.9em; color: #666; margin-top: 15px; text-align: left; }
+    input[type="number"] { width: 70px; font-size: 1em; padding: 4px; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h2>振動稼働タイマー</h2>
+  
+  <div id="status" class="status idle">停止中（待機）</div>
+  
+  <!-- 累計時間の表示 -->
+  <div class="time" id="timeDisplay">0時間 0分</div>
+  <div style="font-size: 0.85em; color: #888;" id="secDisplay">（詳細: 0秒）</div>
+
+  <!-- 感度の設定 -->
+  <div style="margin: 20px 0;">
+    <label>振動のしきい値 (m/s²): 
+      <input type="number" id="threshold" value="0.5" step="0.1" min="0.1">
+    </label>
+  </div>
+
+  <button id="startBtn">計測スタート</button>
+  <button id="resetBtn">リセット</button>
+
+  <div class="info">
+    現在の振動の大きさ: <strong id="currentVib">0.00</strong> m/s²<br>
+    ※画面がスリープすると計測が止まるため、スマホの「自動ロック（画面消灯）」をオフにしてご使用ください。
+  </div>
+</div>
+
+<script>
+  let isRunning = false;
+  let totalSeconds = 0;
+  let currentAccel = 0;
+  let timerInterval = null;
+
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const timeDisplay = document.getElementById('timeDisplay');
+  const secDisplay = document.getElementById('secDisplay');
+  const currentVib = document.getElementById('currentVib');
+  const statusEl = document.getElementById('status');
+  const thresholdInput = document.getElementById('threshold');
+
+  // 加速度センサのイベント処理（重力加速度を除いた値を使用）
+  function handleMotion(event) {
+    const acc = event.acceleration;
+    if (acc && acc.x !== null) {
+      // 3軸(X, Y, Z)の合成加速度を計算
+      currentAccel = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
+      currentVib.textContent = currentAccel.toFixed(2);
+    }
+  }
+
+  // 1秒ごとに振動をチェックして時間を加算
+  function startTimer() {
+    timerInterval = setInterval(() => {
+      const threshold = parseFloat(thresholdInput.value) || 0.5;
+      
+      if (currentAccel >= threshold) {
+        totalSeconds++;
+        statusEl.textContent = "稼働中（振動検知）";
+        statusEl.className = "status active";
+      } else {
+        statusEl.textContent = "待機中（振動なし）";
+        statusEl.className = "status idle";
+      }
+      updateDisplay();
+    }, 1000);
+  }
+
+  // 時間・分の表示を更新
+  function updateDisplay() {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    
+    timeDisplay.textContent = `${hours}時間 ${minutes}分`;
+    secDisplay.textContent = `（詳細: ${seconds}秒）`;
+  }
+
+  // スタート・ストップボタンの処理
+  startBtn.addEventListener('click', async () => {
+    if (!isRunning) {
+      // iOS (iPhone/iPad) 向けのセンサアクセス許可リクエスト
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+        try {
+          const permission = await DeviceMotionEvent.requestPermission();
+          if (permission !== 'granted') {
+            alert('加速度センサへのアクセスが許可されませんでした。');
+            return;
+          }
+        } catch (error) {
+          alert('センサの許可取得中にエラーが発生しました: ' + error);
+          return;
+        }
+      }
+
+      window.addEventListener('devicemotion', handleMotion);
+      startTimer();
+      isRunning = true;
+      startBtn.textContent = "一時停止";
+      startBtn.style.background = "#ffc107";
+      startBtn.style.color = "#000";
+    } else {
+      window.removeEventListener('devicemotion', handleMotion);
+      clearInterval(timerInterval);
+      isRunning = false;
+      startBtn.textContent = "計測再開";
+      startBtn.style.background = "#007bff";
+      startBtn.style.color = "#fff";
+      statusEl.textContent = "一時停止中";
+      statusEl.className = "status idle";
+    }
+  });
+
+  // リセットボタンの処理
+  resetBtn.addEventListener('click', () => {
+    totalSeconds = 0;
+    updateDisplay();
+  });
+</script>
+
+</body>
+</html>
