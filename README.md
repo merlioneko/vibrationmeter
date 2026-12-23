@@ -4,7 +4,7 @@
 
 - 公開 URL：https://merlioneko.github.io/vibrationmeter/ （GitHub Pages）
 - 要件確認アンケート：https://merlioneko.github.io/vibrationmeter/survey.html
-- 構成：アプリは `index.html`、アンケートは `survey.html`。どちらも 1 ファイルに HTML・CSS・JavaScript をまとめてある。外部ライブラリ・ビルド手順・サーバー側の処理はない
+- 構成：アプリは `index.html`、アンケートは `survey.html`。CSS は `css/`、JavaScript は `js/` に分けてあり、HTML から `<link>` と `<script src>` で読み込む（ES モジュールではない通常のスクリプト）。外部ライブラリ・ビルド手順・サーバー側の処理はない
 - 対象：加速度センサーを持つスマートフォンのブラウザ（Android Chrome、iOS Safari）
 - 目的：縫製機械（ミシン）の運転時間（＝モーターが回って振動している時間）を測り、整備の目安にする。専用の測定機器の代わりにスマートフォンを使ってコストを下げる狙い
 - 想定する使い方：貸与したスマートフォンを 1 台の機械に 1 台取り付け、充電しながら画面を点けたまま長期間（最大 1000 時間程度）積算する
@@ -106,7 +106,15 @@ CSV は UTF-8（Excel で文字化けしないよう BOM 付き）、改行 CRLF
 
 ### コードの構成
 
-`<script>` の前半（`BEGIN-COUNTER-LOGIC` から `END-COUNTER-LOGIC` まで）は、画面に依存しない計測ロジック。後半が画面・センサー・保存の処理。
+| ファイル | 内容 |
+|---|---|
+| `index.html` | アプリの画面 |
+| `css/app.css` | アプリの見た目 |
+| `js/counter-logic.js` | 画面・DOM・ブラウザ API に依存しない計測ロジック |
+| `js/app.js` | 画面・センサー・保存・グラフの処理 |
+| `survey.html` / `css/survey.css` / `js/survey.js` | アンケートの画面・見た目・処理 |
+
+`index.html` は `counter-logic.js`、`app.js` の順に読み込む。`app.js` は `counter-logic.js` の関数と定数を使う。
 
 | 関数・処理 | 役割 |
 |---|---|
@@ -139,7 +147,7 @@ CSV は UTF-8（Excel で文字化けしないよう BOM 付き）、改行 CRLF
 
 ## テスト
 
-計測ロジック（`BEGIN-COUNTER-LOGIC` 〜 `END-COUNTER-LOGIC`）は、その部分を取り出したテスト用ページを headless Chrome で実行して確かめた。確かめた内容：
+計測ロジック（当時は `index.html` 内の `BEGIN-COUNTER-LOGIC` 〜 `END-COUNTER-LOGIC`、現在の `js/counter-logic.js`）は、その部分を取り出したテスト用ページを headless Chrome で実行して確かめた。確かめた内容：
 
 - 1 秒の間に一度でもしきい値を超えれば積算する。ちょうどしきい値の値も稼働として扱う
 - 判定ごとに最大値をリセットする。値が届かない判定は積算しない
@@ -152,6 +160,8 @@ CSV は UTF-8（Excel で文字化けしないよう BOM 付き）、改行 CRLF
 - CSV の見出し、カンマ・引用符・改行を含む値の引用、判定のラベル、各軸の列、軸の値がない古い記録で空欄になること
 
 ページ全体も headless Chrome で、加速度センサーのイベントを模擬して動かし、判定・積算・`localStorage` への保存・IndexedDB への記録（各軸の値を含む）・CSV の内容・グラフの描画を確かめた。グラフは、4 本の線が描かれ合成値が一番上になること、チェックを外した線が描かれないこと、縦軸の上限が表示中の線だけで決まること、凡例の色を確かめた。アンケートは、回答のまとめと再読み込み後の復元を確かめた。
+
+CSS・JavaScript をファイルに分けたあと、分けた内容を元の 1 ファイルの形に組み直して分割前と同じになること（インデントを除く）を確かめ、ページ全体（センサーの模擬・判定・保存・CSV・グラフ・リセット・記録の消去）とアンケート（回答のまとめ・再読み込み後の復元）を headless Chrome で動かし直した。
 
 実際のセンサーの値・自動消灯防止・CSV ファイルの保存先は、実機（iPhone / Pixel）で確かめる必要がある。
 

@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 スマートフォンの加速度センサーで機械（工業用ミシン）の振動を検知し、稼働時間を積算する Web アプリの試作。仕様・仕組み・保存形式・修正履歴・未確認点は `README.md` に詳しくまとまっているので、変更前にまず読むこと。
 
 - **Android アプリではない**。ユーザー共通の `~/.claude/CLAUDE.md`（Kotlin / Gradle 前提）のうち、言語・ビルド・検証コマンドに関する項目はこのリポジトリには当てはまらない。基本方針（範囲外の変更をしない、ライブラリ追加・保存形式変更は事前確認、ロジックを画面から分けてテストする等）は従う
-- ファイルは `index.html`（アプリ）と `survey.html`（相手先への要件確認アンケート）の 2 つだけ。それぞれ HTML・CSS・JavaScript を 1 ファイルにまとめてあり、外部ライブラリ・ビルド手順・サーバー処理・パッケージ管理はない。この構成を崩さない
+- ページは `index.html`（アプリ）と `survey.html`（相手先への要件確認アンケート）の 2 つ。CSS は `css/`、JavaScript は `js/` に分け、HTML から `<link>` と `<script src>`（ES モジュールではない通常のスクリプト）で読み込む。外部ライブラリ・ビルド手順・サーバー処理・パッケージ管理はない。この構成を崩さない
 - 公開は GitHub Pages（`main` ブランチがそのまま https://merlioneko.github.io/vibrationmeter/ になる）。`main` への push は即公開になる
 
 ## 実行・確認
@@ -19,10 +19,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## コードの構成（index.html）
 
-`<script>` は 2 つに分かれている。
+`index.html` は `js/counter-logic.js`、`js/app.js` の順に読み込む。見た目は `css/app.css`。
 
-- `BEGIN-COUNTER-LOGIC` 〜 `END-COUNTER-LOGIC`：画面・DOM・ブラウザ API に依存しない計測ロジック（`createCounter` / `startCounting` / `addSample` / `tick` / `parseThreshold` / 書式関数 / `buildCsv`）。テストはこの範囲を切り出して実行する前提なので、ここに DOM や `localStorage` などへの依存を持ち込まない。時刻は引数 `now` で受け取る
-- それ以降：センサー（`handleMotion`）、1 秒ごとの判定（`startTimer`）、保存（`localStorage` / IndexedDB）、Wake Lock、canvas グラフ、画面更新
+- `js/counter-logic.js`：画面・DOM・ブラウザ API に依存しない計測ロジック（`createCounter` / `startCounting` / `addSample` / `tick` / `parseThreshold` / 書式関数 / `buildCsv`）。テストはこのファイルを単体で読み込んで実行する前提なので、ここに DOM や `localStorage` などへの依存を持ち込まない。時刻は引数 `now` で受け取る
+- `js/app.js`：センサー（`handleMotion`）、1 秒ごとの判定（`startTimer`）、保存（`localStorage` / IndexedDB）、Wake Lock、canvas グラフ、画面更新
+- アンケートは `survey.html` / `css/survey.css` / `js/survey.js`
 
 押さえておくべき設計判断（理由は README「仕組み」）:
 

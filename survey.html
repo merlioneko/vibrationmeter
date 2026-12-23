@@ -4,27 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>振動稼働タイマー 要件確認アンケート</title>
-  <style>
-    body { font-family: sans-serif; padding: 20px; background: #f4f4f9; color: #333; line-height: 1.6; }
-    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); max-width: 640px; margin: auto; }
-    h1 { font-size: 1.3em; text-align: center; }
-    h2 { font-size: 1.05em; margin-top: 28px; padding-bottom: 4px; border-bottom: 2px solid #007bff; }
-    .lead { font-size: 0.9em; color: #555; }
-    .q { margin: 18px 0; }
-    .q-title { font-weight: bold; margin-bottom: 4px; }
-    .q-note { font-size: 0.85em; color: #777; margin-bottom: 6px; }
-    .q label { display: block; margin: 3px 0; }
-    input[type="text"], input[type="number"], textarea { width: 100%; box-sizing: border-box; font-size: 1em; padding: 6px; }
-    textarea { height: 5em; }
-    .other { margin-top: 4px; }
-    .actions { text-align: center; margin-top: 28px; }
-    button { padding: 12px 20px; font-size: 1em; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
-    #copyBtn { background: #007bff; color: white; }
-    #mailBtn { background: #28a745; color: white; }
-    #clearBtn { background: #6c757d; color: white; }
-    #result { width: 100%; height: 14em; margin-top: 12px; font-family: monospace; font-size: 0.85em; }
-    .msg { text-align: center; color: #155724; min-height: 1.4em; }
-  </style>
+  <link rel="stylesheet" href="css/survey.css">
 </head>
 <body>
 
@@ -201,103 +181,7 @@
   <textarea id="result" readonly placeholder="ここに回答のまとめが表示されます"></textarea>
 </div>
 
-<script>
-  const STORAGE_KEY = 'vibrationmeter.survey.v1';
-  const form = document.getElementById('survey');
-  const result = document.getElementById('result');
-  const msg = document.getElementById('msg');
-
-  // 回答を「Qn. 質問: 回答」の形の文章にまとめる
-  function buildAnswerText() {
-    const lines = ['【振動稼働タイマー 要件確認アンケート 回答】', ''];
-    form.querySelectorAll('.q').forEach((q) => {
-      const answers = [];
-      q.querySelectorAll('input[type="checkbox"]:checked, input[type="radio"]:checked').forEach((el) => answers.push(el.value));
-      q.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach((el) => {
-        const text = el.value.trim();
-        if (text) answers.push(el.classList.contains('other') ? `（その他・補足）${text}` : text);
-      });
-      lines.push(`${q.dataset.q}: ${answers.length ? answers.join(' / ') : '（未回答）'}`);
-    });
-    return lines.join('\n');
-  }
-
-  function saveAnswers() {
-    const data = {};
-    form.querySelectorAll('input, textarea').forEach((el) => {
-      if (el.type === 'checkbox' || el.type === 'radio') {
-        if (el.checked) (data[el.name] = data[el.name] || []).push(el.value);
-      } else {
-        data[el.name] = el.value;
-      }
-    });
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    } catch (error) {
-      msg.textContent = '※この端末では一時保存できません。ページを閉じる前に回答を送ってください。';
-    }
-  }
-
-  function loadAnswers() {
-    let data = null;
-    try {
-      data = JSON.parse(localStorage.getItem(STORAGE_KEY));
-    } catch (error) {
-      data = null;
-    }
-    if (!data) return;
-    form.querySelectorAll('input, textarea').forEach((el) => {
-      const value = data[el.name];
-      if (value === undefined) return;
-      if (el.type === 'checkbox' || el.type === 'radio') {
-        el.checked = Array.isArray(value) && value.includes(el.value);
-      } else {
-        el.value = value;
-      }
-    });
-  }
-
-  function refresh() {
-    saveAnswers();
-    result.value = buildAnswerText();
-  }
-
-  form.addEventListener('input', refresh);
-  form.addEventListener('change', refresh);
-
-  document.getElementById('copyBtn').addEventListener('click', async () => {
-    const text = buildAnswerText();
-    result.value = text;
-    try {
-      await navigator.clipboard.writeText(text);
-      msg.textContent = '回答をコピーしました。メールやチャットに貼り付けて送ってください。';
-    } catch (error) {
-      result.select();
-      msg.textContent = '自動でコピーできませんでした。下の欄の文章を選択してコピーしてください。';
-    }
-  });
-
-  document.getElementById('mailBtn').addEventListener('click', () => {
-    const subject = encodeURIComponent('振動稼働タイマー 要件確認アンケート 回答');
-    const body = encodeURIComponent(buildAnswerText());
-    location.href = `mailto:?subject=${subject}&body=${body}`;
-  });
-
-  document.getElementById('clearBtn').addEventListener('click', () => {
-    if (!confirm('入力した回答をすべて消去します。よろしいですか？')) return;
-    form.reset();
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch (error) {
-      // 保存できない環境では消すものもない
-    }
-    result.value = '';
-    msg.textContent = '';
-  });
-
-  loadAnswers();
-  result.value = buildAnswerText();
-</script>
+<script src="js/survey.js"></script>
 
 </body>
 </html>

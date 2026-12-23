@@ -1,0 +1,28 @@
+body { font-family: sans-serif; text-align: center; padding: 20px; background: #f4f4f9; }
+.card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); max-width: 400px; margin: auto; }
+.time { font-size: 2.5em; font-weight: bold; margin: 20px 0; color: #333; font-variant-numeric: tabular-nums; }
+.status { padding: 8px; border-radius: 5px; font-weight: bold; margin-bottom: 15px; }
+.active { background: #d4edda; color: #155724; }
+.idle { background: #e2e3e5; color: #383d41; }
+.warn { background: #fff3cd; color: #856404; }
+button { padding: 12px 20px; font-size: 1em; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
+#startBtn { background: #007bff; color: white; }
+#resetBtn { background: #dc3545; color: white; }
+#csvBtn { background: #28a745; color: white; }
+#clearLogBtn { background: #6c757d; color: white; }
+.info { font-size: 0.9em; color: #666; margin-top: 15px; text-align: left; }
+input[type="number"] { width: 70px; font-size: 1em; padding: 4px; }
+input.invalid { border: 2px solid #dc3545; }
+.error { color: #dc3545; font-size: 0.85em; min-height: 1.2em; margin-top: 4px; }
+#graph { width: 100%; height: 160px; display: block; background: #fafafa; border: 1px solid #ddd; border-radius: 5px; }
+.graph-caption { font-size: 0.8em; color: #888; margin-top: 4px; }
+.graph-legend { font-size: 0.85em; margin-top: 6px; }
+.graph-legend label { display: inline-block; margin: 0 6px; white-space: nowrap; }
+.graph-legend .swatch { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin: 0 3px; }
+.section { margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee; text-align: left; }
+.section h3 { font-size: 1em; margin: 0 0 10px; }
+.field { margin-bottom: 10px; font-size: 0.9em; }
+.field label { display: block; margin-bottom: 3px; color: #555; }
+.field input[type="text"], .field textarea { width: 100%; box-sizing: border-box; font-size: 1em; padding: 6px; }
+.field textarea { height: 4em; }
+.log-buttons { text-align: center; }

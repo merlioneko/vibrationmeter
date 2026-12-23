@@ -1,0 +1,19 @@
+body { font-family: sans-serif; padding: 20px; background: #f4f4f9; color: #333; line-height: 1.6; }
+.card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); max-width: 640px; margin: auto; }
+h1 { font-size: 1.3em; text-align: center; }
+h2 { font-size: 1.05em; margin-top: 28px; padding-bottom: 4px; border-bottom: 2px solid #007bff; }
+.lead { font-size: 0.9em; color: #555; }
+.q { margin: 18px 0; }
+.q-title { font-weight: bold; margin-bottom: 4px; }
+.q-note { font-size: 0.85em; color: #777; margin-bottom: 6px; }
+.q label { display: block; margin: 3px 0; }
+input[type="text"], input[type="number"], textarea { width: 100%; box-sizing: border-box; font-size: 1em; padding: 6px; }
+textarea { height: 5em; }
+.other { margin-top: 4px; }
+.actions { text-align: center; margin-top: 28px; }
+button { padding: 12px 20px; font-size: 1em; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
+#copyBtn { background: #007bff; color: white; }
+#mailBtn { background: #28a745; color: white; }
+#clearBtn { background: #6c757d; color: white; }
+#result { width: 100%; height: 14em; margin-top: 12px; font-family: monospace; font-size: 0.85em; }
+.msg { text-align: center; color: #155724; min-height: 1.4em; }
