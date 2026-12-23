@@ -11,29 +11,33 @@
     .status { padding: 8px; border-radius: 5px; font-weight: bold; margin-bottom: 15px; }
     .active { background: #d4edda; color: #155724; }
     .idle { background: #e2e3e5; color: #383d41; }
+    .warn { background: #fff3cd; color: #856404; }
     button { padding: 12px 20px; font-size: 1em; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
     #startBtn { background: #007bff; color: white; }
     #resetBtn { background: #dc3545; color: white; }
     .info { font-size: 0.9em; color: #666; margin-top: 15px; text-align: left; }
     input[type="number"] { width: 70px; font-size: 1em; padding: 4px; }
+    input.invalid { border: 2px solid #dc3545; }
+    .error { color: #dc3545; font-size: 0.85em; min-height: 1.2em; margin-top: 4px; }
   </style>
 </head>
 <body>
 
 <div class="card">
   <h2>振動稼働タイマー</h2>
-  
+
   <div id="status" class="status idle">停止中（待機）</div>
-  
+
   <!-- 累計時間の表示 -->
   <div class="time" id="timeDisplay">0時間 0分</div>
   <div style="font-size: 0.85em; color: #888;" id="secDisplay">（詳細: 0秒）</div>
 
   <!-- 感度の設定 -->
-  <div style="margin: 20px 0;">
-    <label>振動のしきい値 (m/s²): 
-      <input type="number" id="threshold" value="0.5" step="0.1" min="0.1">
+  <div style="margin: 20px 0 10px;">
+    <label>振動のしきい値 (m/s²):
+      <input type="number" id="threshold" value="0.5" step="0.1" min="0.01" inputmode="decimal">
     </label>
+    <div class="error" id="thresholdError"></div>
   </div>
 
   <button id="startBtn">計測スタート</button>
@@ -41,15 +45,63 @@
 
   <div class="info">
     現在の振動の大きさ: <strong id="currentVib">0.00</strong> m/s²<br>
-    ※画面がスリープすると計測が止まるため、スマホの「自動ロック（画面消灯）」をオフにしてご使用ください。
+    <span id="wakeStatus">計測中は画面の自動消灯を止めます（対応していない端末では、スマホの「自動ロック（画面消灯）」をオフにしてご使用ください）。</span><br>
+    <span id="storageStatus">積算時間はこの端末のブラウザに自動保存され、ページを開き直しても続きから数えます。</span>
   </div>
 </div>
 
 <script>
-  let isRunning = false;
-  let totalSeconds = 0;
-  let currentAccel = 0;
-  let timerInterval = null;
+  // ===== 計測ロジック（画面に依存しない部分） BEGIN-COUNTER-LOGIC =====
+
+  // 判定の間隔（ミリ秒）
+  const TICK_MS = 1000;
+  // 前回の判定からこれ以上空いたら、その間は数えない（画面消灯などで計測が止まっていたとみなす）
+  const MAX_GAP_MS = 3000;
+
+  function createCounter(totalMs) {
+    return { totalMs: totalMs, lastTick: null, peak: 0, hasSample: false };
+  }
+
+  // センサー値を受け取るたびに呼ぶ。判定までの間の最大値を覚えておく
+  function addSample(counter, value) {
+    if (value > counter.peak) counter.peak = value;
+    counter.hasSample = true;
+  }
+
+  // 計測を開始・再開するときに呼ぶ。停止前の値は持ち越さない
+  function startCounting(counter, now) {
+    counter.lastTick = now;
+    counter.peak = 0;
+    counter.hasSample = false;
+  }
+
+  // 判定ごとに呼ぶ。前回の判定からの最大値がしきい値以上なら、経過時間を積算する
+  // 戻り値: 'active'（稼働）/ 'idle'（振動なし）/ 'nodata'（センサー値が届いていない）
+  function tick(counter, now, threshold) {
+    const elapsed = now - counter.lastTick;
+    const peak = counter.peak;
+    const hasSample = counter.hasSample;
+    counter.lastTick = now;
+    counter.peak = 0;
+    counter.hasSample = false;
+
+    if (!hasSample) return 'nodata';
+    if (peak < threshold) return 'idle';
+    if (elapsed > 0 && elapsed <= MAX_GAP_MS) counter.totalMs += elapsed;
+    return 'active';
+  }
+
+  // しきい値の入力を解釈する。正の数でなければ null
+  function parseThreshold(text) {
+    const value = Number(text);
+    if (text === '' || !Number.isFinite(value) || value <= 0) return null;
+    return value;
+  }
+
+  // ===== 計測ロジック END-COUNTER-LOGIC =====
+
+  const STORAGE_KEY = 'vibrationmeter.v1';
+  const DEFAULT_THRESHOLD = 0.5;
 
   const startBtn = document.getElementById('startBtn');
   const resetBtn = document.getElementById('resetBtn');
@@ -58,43 +110,128 @@
   const currentVib = document.getElementById('currentVib');
   const statusEl = document.getElementById('status');
   const thresholdInput = document.getElementById('threshold');
+  const thresholdError = document.getElementById('thresholdError');
+  const wakeStatus = document.getElementById('wakeStatus');
+  const storageStatus = document.getElementById('storageStatus');
 
+  let isRunning = false;
+  let timerInterval = null;
+  let wakeLock = null;
+  let threshold = DEFAULT_THRESHOLD;
+  let counter = createCounter(0);
+
+  // ----- 保存と読み込み -----
+  function loadState() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+      if (saved && Number.isFinite(saved.totalMs) && saved.totalMs >= 0) {
+        counter = createCounter(saved.totalMs);
+      }
+      if (saved && parseThreshold(String(saved.threshold)) !== null) {
+        threshold = saved.threshold;
+      }
+    } catch (error) {
+      storageStatus.textContent = '※保存データを読み込めませんでした。積算は 0 から始まります。';
+    }
+    thresholdInput.value = threshold;
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ totalMs: counter.totalMs, threshold: threshold }));
+    } catch (error) {
+      storageStatus.textContent = '※積算時間を保存できません（プライベートブラウズ等）。ページを閉じると積算が消えます。';
+    }
+  }
+
+  // ----- 画面の自動消灯防止 -----
+  async function requestWakeLock() {
+    if (!('wakeLock' in navigator)) {
+      wakeStatus.textContent = '※この端末は画面の自動消灯を止められません。スマホの「自動ロック（画面消灯）」をオフにしてご使用ください。';
+      return;
+    }
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeStatus.textContent = '計測中は画面の自動消灯を止めています。';
+      wakeLock.addEventListener('release', () => {
+        wakeLock = null;
+        if (isRunning) wakeStatus.textContent = '※画面の自動消灯防止が解除されました。画面に戻ると再開します。';
+      });
+    } catch (error) {
+      wakeStatus.textContent = '※画面の自動消灯を止められませんでした。スマホの「自動ロック（画面消灯）」をオフにしてご使用ください。';
+    }
+  }
+
+  function releaseWakeLock() {
+    if (wakeLock) {
+      wakeLock.release();
+      wakeLock = null;
+    }
+  }
+
+  // 別のアプリから戻ったときなどに、消灯防止を取り直す
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && isRunning && !wakeLock) {
+      requestWakeLock();
+    }
+  });
+
+  // ----- センサーと判定 -----
   // 加速度センサのイベント処理（重力加速度を除いた値を使用）
   function handleMotion(event) {
     const acc = event.acceleration;
     if (acc && acc.x !== null) {
       // 3軸(X, Y, Z)の合成加速度を計算
-      currentAccel = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
-      currentVib.textContent = currentAccel.toFixed(2);
+      const value = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
+      addSample(counter, value);
+      currentVib.textContent = value.toFixed(2);
     }
   }
 
   // 1秒ごとに振動をチェックして時間を加算
   function startTimer() {
+    startCounting(counter, performance.now());
     timerInterval = setInterval(() => {
-      const threshold = parseFloat(thresholdInput.value) || 0.5;
-      
-      if (currentAccel >= threshold) {
-        totalSeconds++;
+      const result = tick(counter, performance.now(), threshold);
+      if (result === 'active') {
         statusEl.textContent = "稼働中（振動検知）";
         statusEl.className = "status active";
-      } else {
+      } else if (result === 'idle') {
         statusEl.textContent = "待機中（振動なし）";
         statusEl.className = "status idle";
+      } else {
+        statusEl.textContent = "センサーの値が届いていません";
+        statusEl.className = "status warn";
       }
       updateDisplay();
-    }, 1000);
+      saveState();
+    }, TICK_MS);
   }
 
   // 時間・分の表示を更新
   function updateDisplay() {
+    const totalSeconds = Math.floor(counter.totalMs / 1000);
     const hours = Math.floor(totalSeconds / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
-    
+
     timeDisplay.textContent = `${hours}時間 ${minutes}分`;
     secDisplay.textContent = `（詳細: ${seconds}秒）`;
   }
+
+  // しきい値の入力。正の数のときだけ反映する
+  thresholdInput.addEventListener('input', () => {
+    const value = parseThreshold(thresholdInput.value.trim());
+    if (value === null) {
+      thresholdInput.classList.add('invalid');
+      thresholdError.textContent = `0 より大きい数を入力してください（現在は ${threshold} で判定中）`;
+      return;
+    }
+    thresholdInput.classList.remove('invalid');
+    thresholdError.textContent = '';
+    threshold = value;
+    saveState();
+  });
 
   // スタート・ストップボタンの処理
   startBtn.addEventListener('click', async () => {
@@ -119,10 +256,13 @@
       startBtn.textContent = "一時停止";
       startBtn.style.background = "#ffc107";
       startBtn.style.color = "#000";
+      requestWakeLock();
     } else {
       window.removeEventListener('devicemotion', handleMotion);
       clearInterval(timerInterval);
       isRunning = false;
+      releaseWakeLock();
+      saveState();
       startBtn.textContent = "計測再開";
       startBtn.style.background = "#007bff";
       startBtn.style.color = "#fff";
@@ -133,9 +273,14 @@
 
   // リセットボタンの処理
   resetBtn.addEventListener('click', () => {
-    totalSeconds = 0;
+    if (!confirm('積算時間を 0 に戻します。元には戻せません。よろしいですか？')) return;
+    counter.totalMs = 0;
+    saveState();
     updateDisplay();
   });
+
+  loadState();
+  updateDisplay();
 </script>
 
 </body>
