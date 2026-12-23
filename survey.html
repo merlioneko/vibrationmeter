@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>振動稼働タイマー 要件確認アンケート</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; background: #f4f4f9; color: #333; line-height: 1.6; }
+    .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); max-width: 640px; margin: auto; }
+    h1 { font-size: 1.3em; text-align: center; }
+    h2 { font-size: 1.05em; margin-top: 28px; padding-bottom: 4px; border-bottom: 2px solid #007bff; }
+    .lead { font-size: 0.9em; color: #555; }
+    .q { margin: 18px 0; }
+    .q-title { font-weight: bold; margin-bottom: 4px; }
+    .q-note { font-size: 0.85em; color: #777; margin-bottom: 6px; }
+    .q label { display: block; margin: 3px 0; }
+    input[type="text"], input[type="number"], textarea { width: 100%; box-sizing: border-box; font-size: 1em; padding: 6px; }
+    textarea { height: 5em; }
+    .other { margin-top: 4px; }
+    .actions { text-align: center; margin-top: 28px; }
+    button { padding: 12px 20px; font-size: 1em; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
+    #copyBtn { background: #007bff; color: white; }
+    #mailBtn { background: #28a745; color: white; }
+    #clearBtn { background: #6c757d; color: white; }
+    #result { width: 100%; height: 14em; margin-top: 12px; font-family: monospace; font-size: 0.85em; }
+    .msg { text-align: center; color: #155724; min-height: 1.4em; }
+  </style>
+</head>
+<body>
+
+<div class="card">
+  <h1>振動稼働タイマー 要件確認アンケート</h1>
+  <p class="lead">
+    スマートフォンの加速度センサーで縫製機械の振動を検知し、使用時間を積算するアプリについて、作り方を決めるための確認です。
+    分かる範囲で構いません。分からない項目は空欄か「分からない」でお答えください。
+    入力内容はこの端末のブラウザに自動で一時保存されます（どこにも送信されません）。
+    最後に「回答をコピー」または「メールで送る」で、回答をご返送ください。
+  </p>
+
+  <form id="survey">
+    <h2>1. 目的と「使用時間」の定義</h2>
+
+    <div class="q" data-q="Q1. 使用時間を何に使いますか">
+      <div class="q-title">Q1. 使用時間を何に使いますか（複数選択可）</div>
+      <label><input type="checkbox" name="q1" value="整備・部品交換の目安"> 整備・部品交換の目安</label>
+      <label><input type="checkbox" name="q1" value="稼働率の把握"> 稼働率の把握</label>
+      <label><input type="checkbox" name="q1" value="作業者ごとの作業量の把握"> 作業者ごとの作業量の把握</label>
+      <label><input type="checkbox" name="q1" value="料金・費用の計算"> 料金・費用の計算</label>
+      <input type="text" class="other" name="q1_other" placeholder="その他（自由記入）">
+    </div>
+
+    <div class="q" data-q="Q2. 整備の目安となる使用時間と内容">
+      <div class="q-title">Q2. 整備の目安となる使用時間と、その内容</div>
+      <div class="q-note">例: 500時間ごとに給油、2000時間ごとに部品交換</div>
+      <textarea name="q2"></textarea>
+    </div>
+
+    <div class="q" data-q="Q3. 使用時間として数える範囲">
+      <div class="q-title">Q3. 使用時間として数える範囲</div>
+      <label><input type="radio" name="q3" value="モーターが回っている（針が動いている）間だけ"> モーターが回っている（針が動いている）間だけ</label>
+      <label><input type="radio" name="q3" value="布の扱いなど短い停止も含めた作業時間"> 布の扱いなど短い停止も含めた作業時間</label>
+      <label><input type="radio" name="q3" value="電源が入っている間"> 電源が入っている間</label>
+      <input type="text" class="other" name="q3_other" placeholder="その他（自由記入）">
+    </div>
+
+    <div class="q" data-q="Q4. 数えたい最短の運転時間">
+      <div class="q-title">Q4. どのくらい短い運転まで数えたいですか</div>
+      <div class="q-note">現在のアプリは1秒単位で判定しています（1秒未満の運転は1秒として数えます）</div>
+      <label><input type="radio" name="q4" value="1秒未満の運転も正確に数えたい"> 1秒未満の運転も正確に数えたい</label>
+      <label><input type="radio" name="q4" value="1秒単位でよい"> 1秒単位でよい</label>
+      <label><input type="radio" name="q4" value="数秒以上の運転だけでよい"> 数秒以上の運転だけでよい</label>
+      <label><input type="radio" name="q4" value="分からない"> 分からない</label>
+    </div>
+
+    <div class="q" data-q="Q5. 許容できる誤差">
+      <div class="q-title">Q5. 使用時間の誤差はどのくらいまで許容できますか</div>
+      <label><input type="radio" name="q5" value="±1%程度（1000時間で±10時間）"> ±1%程度（1000時間で±10時間）</label>
+      <label><input type="radio" name="q5" value="±5%程度（1000時間で±50時間）"> ±5%程度（1000時間で±50時間）</label>
+      <label><input type="radio" name="q5" value="±10%程度（1000時間で±100時間）"> ±10%程度（1000時間で±100時間）</label>
+      <label><input type="radio" name="q5" value="大まかな目安でよい"> 大まかな目安でよい</label>
+    </div>
+
+    <h2>2. 対象の機械</h2>
+
+    <div class="q" data-q="Q6. 対象の台数">
+      <div class="q-title">Q6. 測りたい機械の台数</div>
+      <input type="text" name="q6" placeholder="例: 試験導入 3台、将来 30台">
+    </div>
+
+    <div class="q" data-q="Q7. 機械の種類">
+      <div class="q-title">Q7. 機械の種類（複数選択可）</div>
+      <label><input type="checkbox" name="q7" value="本縫いミシン"> 本縫いミシン</label>
+      <label><input type="checkbox" name="q7" value="オーバーロックミシン"> オーバーロックミシン</label>
+      <label><input type="checkbox" name="q7" value="インターロックミシン"> インターロックミシン</label>
+      <label><input type="checkbox" name="q7" value="家庭用ミシン"> 家庭用ミシン</label>
+      <input type="text" class="other" name="q7_other" placeholder="その他（自由記入）">
+    </div>
+
+    <div class="q" data-q="Q8. メーカー・機種">
+      <div class="q-title">Q8. メーカー・機種名（分かれば）</div>
+      <textarea name="q8"></textarea>
+    </div>
+
+    <div class="q" data-q="Q9. モーターの種類">
+      <div class="q-title">Q9. モーターの種類</div>
+      <div class="q-note">クラッチモーターは、縫っていない間もモーターが回り続けるため、振動だけでは「縫っている時間」と区別しにくくなります</div>
+      <label><input type="radio" name="q9" value="サーボモーター（踏んだときだけ回る）"> サーボモーター（踏んだときだけ回る）</label>
+      <label><input type="radio" name="q9" value="クラッチモーター（電源中は回り続ける）"> クラッチモーター（電源中は回り続ける）</label>
+      <label><input type="radio" name="q9" value="混在"> 混在</label>
+      <label><input type="radio" name="q9" value="分からない"> 分からない</label>
+    </div>
+
+    <div class="q" data-q="Q10. 縫う速度">
+      <div class="q-title">Q10. 普段の縫い速度・最高速度（分かれば）</div>
+      <input type="text" name="q10" placeholder="例: 普段 3000針/分、最高 5000針/分">
+    </div>
+
+    <div class="q" data-q="Q11. 設置環境">
+      <div class="q-title">Q11. 設置環境</div>
+      <div class="q-note">隣の機械の振動を拾うことがあるため</div>
+      <label><input type="radio" name="q11" value="1台ずつ別の台に置いている"> 1台ずつ別の台に置いている</label>
+      <label><input type="radio" name="q11" value="隣の機械と台や床がつながっている（近接している）"> 隣の機械と台や床がつながっている（近接している）</label>
+      <label><input type="radio" name="q11" value="分からない"> 分からない</label>
+      <input type="text" class="other" name="q11_other" placeholder="補足（自由記入）">
+    </div>
+
+    <h2>3. スマートフォン</h2>
+
+    <div class="q" data-q="Q12. 使う端末">
+      <div class="q-title">Q12. 使う端末</div>
+      <label><input type="radio" name="q12" value="貸与端末を機械に付けたままにする"> 貸与端末を機械に付けたままにする</label>
+      <label><input type="radio" name="q12" value="作業者の私物を使う"> 作業者の私物を使う</label>
+      <label><input type="radio" name="q12" value="両方"> 両方</label>
+    </div>
+
+    <div class="q" data-q="Q13. 端末の機種とOSバージョン">
+      <div class="q-title">Q13. 端末の機種と OS のバージョン</div>
+      <div class="q-note">iPhone は「設定 → 一般 → 情報」で確認できます。iOS 16.4 より前は画面の自動消灯防止が使えません</div>
+      <input type="text" name="q13" placeholder="例: iPhone 13 / iOS 18.2">
+    </div>
+
+    <div class="q" data-q="Q14. 端末の取り付け">
+      <div class="q-title">Q14. 端末を機械のどこに、どう固定できそうですか</div>
+      <input type="text" name="q14" placeholder="例: アーム上面に両面テープ付きホルダーで固定">
+    </div>
+
+    <div class="q" data-q="Q15. 充電">
+      <div class="q-title">Q15. 機械の近くで端末を充電し続けられますか</div>
+      <div class="q-note">計測中は画面を点けたままにするため、充電が必要です</div>
+      <label><input type="radio" name="q15" value="できる"> できる</label>
+      <label><input type="radio" name="q15" value="できない"> できない</label>
+      <label><input type="radio" name="q15" value="分からない"> 分からない</label>
+    </div>
+
+    <div class="q" data-q="Q16. 1日の稼働">
+      <div class="q-title">Q16. 1日の稼働時間と、週の稼働日数</div>
+      <input type="text" name="q16" placeholder="例: 8時〜17時、週5日">
+    </div>
+
+    <h2>4. データの扱い</h2>
+
+    <div class="q" data-q="Q17. 記録の集め方">
+      <div class="q-title">Q17. 記録をどう集めたいですか</div>
+      <label><input type="radio" name="q17" value="画面の積算時間を見て書き写す"> 画面の積算時間を見て書き写す</label>
+      <label><input type="radio" name="q17" value="CSVファイルを書き出して送る"> CSV ファイルを書き出して送る</label>
+      <label><input type="radio" name="q17" value="自動でサーバーに集めたい"> 自動でサーバーに集めたい</label>
+      <input type="text" class="other" name="q17_other" placeholder="その他（自由記入）">
+    </div>
+
+    <div class="q" data-q="Q18. 必要な記録の単位">
+      <div class="q-title">Q18. 必要な記録の単位（複数選択可）</div>
+      <label><input type="checkbox" name="q18" value="累計だけ"> 累計だけ</label>
+      <label><input type="checkbox" name="q18" value="日ごとの合計"> 日ごとの合計</label>
+      <label><input type="checkbox" name="q18" value="運転した区間ごと（開始・終了時刻）"> 運転した区間ごと（開始・終了時刻）</label>
+    </div>
+
+    <div class="q" data-q="Q19. リセットの運用">
+      <div class="q-title">Q19. 積算のリセットは、いつ・誰が行いますか</div>
+      <input type="text" name="q19" placeholder="例: 整備担当が整備のときにリセット">
+    </div>
+
+    <h2>5. その他</h2>
+
+    <div class="q" data-q="Q20. 画面への要望・その他">
+      <div class="q-title">Q20. 画面に表示してほしいもの、その他のご要望</div>
+      <textarea name="q20"></textarea>
+    </div>
+
+    <div class="q" data-q="回答者">
+      <div class="q-title">回答者（任意）</div>
+      <input type="text" name="respondent" placeholder="お名前・ご所属など">
+    </div>
+  </form>
+
+  <div class="actions">
+    <button id="copyBtn" type="button">回答をコピー</button>
+    <button id="mailBtn" type="button">メールで送る</button>
+    <button id="clearBtn" type="button">入力を消去</button>
+  </div>
+  <div class="msg" id="msg"></div>
+  <textarea id="result" readonly placeholder="ここに回答のまとめが表示されます"></textarea>
+</div>
+
+<script>
+  const STORAGE_KEY = 'vibrationmeter.survey.v1';
+  const form = document.getElementById('survey');
+  const result = document.getElementById('result');
+  const msg = document.getElementById('msg');
+
+  // 回答を「Qn. 質問: 回答」の形の文章にまとめる
+  function buildAnswerText() {
+    const lines = ['【振動稼働タイマー 要件確認アンケート 回答】', ''];
+    form.querySelectorAll('.q').forEach((q) => {
+      const answers = [];
+      q.querySelectorAll('input[type="checkbox"]:checked, input[type="radio"]:checked').forEach((el) => answers.push(el.value));
+      q.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach((el) => {
+        const text = el.value.trim();
+        if (text) answers.push(el.classList.contains('other') ? `（その他・補足）${text}` : text);
+      });
+      lines.push(`${q.dataset.q}: ${answers.length ? answers.join(' / ') : '（未回答）'}`);
+    });
+    return lines.join('\n');
+  }
+
+  function saveAnswers() {
+    const data = {};
+    form.querySelectorAll('input, textarea').forEach((el) => {
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        if (el.checked) (data[el.name] = data[el.name] || []).push(el.value);
+      } else {
+        data[el.name] = el.value;
+      }
+    });
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    } catch (error) {
+      msg.textContent = '※この端末では一時保存できません。ページを閉じる前に回答を送ってください。';
+    }
+  }
+
+  function loadAnswers() {
+    let data = null;
+    try {
+      data = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    } catch (error) {
+      data = null;
+    }
+    if (!data) return;
+    form.querySelectorAll('input, textarea').forEach((el) => {
+      const value = data[el.name];
+      if (value === undefined) return;
+      if (el.type === 'checkbox' || el.type === 'radio') {
+        el.checked = Array.isArray(value) && value.includes(el.value);
+      } else {
+        el.value = value;
+      }
+    });
+  }
+
+  function refresh() {
+    saveAnswers();
+    result.value = buildAnswerText();
+  }
+
+  form.addEventListener('input', refresh);
+  form.addEventListener('change', refresh);
+
+  document.getElementById('copyBtn').addEventListener('click', async () => {
+    const text = buildAnswerText();
+    result.value = text;
+    try {
+      await navigator.clipboard.writeText(text);
+      msg.textContent = '回答をコピーしました。メールやチャットに貼り付けて送ってください。';
+    } catch (error) {
+      result.select();
+      msg.textContent = '自動でコピーできませんでした。下の欄の文章を選択してコピーしてください。';
+    }
+  });
+
+  document.getElementById('mailBtn').addEventListener('click', () => {
+    const subject = encodeURIComponent('振動稼働タイマー 要件確認アンケート 回答');
+    const body = encodeURIComponent(buildAnswerText());
+    location.href = `mailto:?subject=${subject}&body=${body}`;
+  });
+
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    if (!confirm('入力した回答をすべて消去します。よろしいですか？')) return;
+    form.reset();
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch (error) {
+      // 保存できない環境では消すものもない
+    }
+    result.value = '';
+    msg.textContent = '';
+  });
+
+  loadAnswers();
+  result.value = buildAnswerText();
+</script>
+
+</body>
+</html>

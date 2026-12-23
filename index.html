@@ -7,7 +7,7 @@
   <style>
     body { font-family: sans-serif; text-align: center; padding: 20px; background: #f4f4f9; }
     .card { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); max-width: 400px; margin: auto; }
-    .time { font-size: 2.5em; font-weight: bold; margin: 20px 0; color: #333; }
+    .time { font-size: 2.5em; font-weight: bold; margin: 20px 0; color: #333; font-variant-numeric: tabular-nums; }
     .status { padding: 8px; border-radius: 5px; font-weight: bold; margin-bottom: 15px; }
     .active { background: #d4edda; color: #155724; }
     .idle { background: #e2e3e5; color: #383d41; }
@@ -15,10 +15,21 @@
     button { padding: 12px 20px; font-size: 1em; margin: 5px; border: none; border-radius: 5px; cursor: pointer; }
     #startBtn { background: #007bff; color: white; }
     #resetBtn { background: #dc3545; color: white; }
+    #csvBtn { background: #28a745; color: white; }
+    #clearLogBtn { background: #6c757d; color: white; }
     .info { font-size: 0.9em; color: #666; margin-top: 15px; text-align: left; }
     input[type="number"] { width: 70px; font-size: 1em; padding: 4px; }
     input.invalid { border: 2px solid #dc3545; }
     .error { color: #dc3545; font-size: 0.85em; min-height: 1.2em; margin-top: 4px; }
+    #graph { width: 100%; height: 160px; display: block; background: #fafafa; border: 1px solid #ddd; border-radius: 5px; }
+    .graph-caption { font-size: 0.8em; color: #888; margin-top: 4px; }
+    .section { margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee; text-align: left; }
+    .section h3 { font-size: 1em; margin: 0 0 10px; }
+    .field { margin-bottom: 10px; font-size: 0.9em; }
+    .field label { display: block; margin-bottom: 3px; color: #555; }
+    .field input[type="text"], .field textarea { width: 100%; box-sizing: border-box; font-size: 1em; padding: 6px; }
+    .field textarea { height: 4em; }
+    .log-buttons { text-align: center; }
   </style>
 </head>
 <body>
@@ -28,9 +39,12 @@
 
   <div id="status" class="status idle">停止中（待機）</div>
 
-  <!-- 累計時間の表示 -->
-  <div class="time" id="timeDisplay">0時間 0分</div>
-  <div style="font-size: 0.85em; color: #888;" id="secDisplay">（詳細: 0秒）</div>
+  <!-- 累計時間の表示（時:分:秒） -->
+  <div class="time" id="timeDisplay">00:00:00</div>
+
+  <!-- 振動-時間グラフ -->
+  <canvas id="graph"></canvas>
+  <div class="graph-caption">直近60秒の振動の大きさ（赤の点線がしきい値）</div>
 
   <!-- 感度の設定 -->
   <div style="margin: 20px 0 10px;">
@@ -48,6 +62,36 @@
     <span id="wakeStatus">計測中は画面の自動消灯を止めます（対応していない端末では、スマホの「自動ロック（画面消灯）」をオフにしてご使用ください）。</span><br>
     <span id="storageStatus">積算時間はこの端末のブラウザに自動保存され、ページを開き直しても続きから数えます。</span>
   </div>
+
+  <!-- 対象機器の情報 -->
+  <div class="section">
+    <h3>対象機器</h3>
+    <div class="field">
+      <label for="machineName">機械ID・名前</label>
+      <input type="text" id="machineName" placeholder="例: ミシン No.3">
+    </div>
+    <div class="field">
+      <label for="mountPosition">端末の取り付け位置</label>
+      <input type="text" id="mountPosition" placeholder="例: アーム上面・ケースなし">
+    </div>
+    <div class="field">
+      <label for="machineMemo">メモ</label>
+      <textarea id="machineMemo" placeholder="例: 測定条件、布の種類など"></textarea>
+    </div>
+  </div>
+
+  <!-- 1秒ごとの記録 -->
+  <div class="section">
+    <h3>振動の記録（CSV）</h3>
+    <div class="info" style="margin-top: 0;">
+      計測中は1秒ごとに振動の大きさと判定を記録します（直近24時間分まで保存）。<br>
+      <span id="logStatus">記録: 0件</span>
+    </div>
+    <div class="log-buttons">
+      <button id="csvBtn">CSVを書き出す</button>
+      <button id="clearLogBtn">記録を消去</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -59,36 +103,49 @@
   const MAX_GAP_MS = 3000;
 
   function createCounter(totalMs) {
-    return { totalMs: totalMs, lastTick: null, peak: 0, hasSample: false };
+    return { totalMs: totalMs, lastTick: null, peak: 0, sumSq: 0, count: 0 };
   }
 
-  // センサー値を受け取るたびに呼ぶ。判定までの間の最大値を覚えておく
+  function resetWindow(counter) {
+    counter.peak = 0;
+    counter.sumSq = 0;
+    counter.count = 0;
+  }
+
+  // センサー値を受け取るたびに呼ぶ。判定までの間の最大値と二乗和を覚えておく
   function addSample(counter, value) {
     if (value > counter.peak) counter.peak = value;
-    counter.hasSample = true;
+    counter.sumSq += value * value;
+    counter.count++;
   }
 
   // 計測を開始・再開するときに呼ぶ。停止前の値は持ち越さない
   function startCounting(counter, now) {
     counter.lastTick = now;
-    counter.peak = 0;
-    counter.hasSample = false;
+    resetWindow(counter);
   }
 
   // 判定ごとに呼ぶ。前回の判定からの最大値がしきい値以上なら、経過時間を積算する
-  // 戻り値: 'active'（稼働）/ 'idle'（振動なし）/ 'nodata'（センサー値が届いていない）
+  // 戻り値: { result: 'active'（稼働）/ 'idle'（振動なし）/ 'nodata'（センサー値が届いていない）,
+  //          peak: 最大値, rms: 二乗平均平方根, count: 受け取ったセンサー値の数 }
   function tick(counter, now, threshold) {
     const elapsed = now - counter.lastTick;
     const peak = counter.peak;
-    const hasSample = counter.hasSample;
+    const count = counter.count;
+    const rms = count > 0 ? Math.sqrt(counter.sumSq / count) : 0;
     counter.lastTick = now;
-    counter.peak = 0;
-    counter.hasSample = false;
+    resetWindow(counter);
 
-    if (!hasSample) return 'nodata';
-    if (peak < threshold) return 'idle';
-    if (elapsed > 0 && elapsed <= MAX_GAP_MS) counter.totalMs += elapsed;
-    return 'active';
+    let result;
+    if (count === 0) {
+      result = 'nodata';
+    } else if (peak < threshold) {
+      result = 'idle';
+    } else {
+      result = 'active';
+      if (elapsed > 0 && elapsed <= MAX_GAP_MS) counter.totalMs += elapsed;
+    }
+    return { result: result, peak: peak, rms: rms, count: count };
   }
 
   // しきい値の入力を解釈する。正の数でなければ null
@@ -98,27 +155,81 @@
     return value;
   }
 
+  function pad2(n) {
+    return String(n).padStart(2, '0');
+  }
+
+  // ミリ秒を「HH:mm:ss」にする（100時間以上は桁が増える）
+  function formatDuration(ms) {
+    const totalSeconds = Math.floor(ms / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
+  }
+
+  // 時刻（エポックミリ秒）を端末の時刻で「YYYY-MM-DD HH:mm:ss」にする
+  function formatDateTime(epochMs) {
+    const d = new Date(epochMs);
+    return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ` +
+      `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  }
+
+  const RESULT_LABELS = { active: '稼働', idle: '待機', nodata: 'センサー値なし' };
+
+  function csvField(value) {
+    const text = String(value);
+    return /[",\r\n]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+
+  // 1秒ごとの記録と機器情報から CSV の文字列を作る（BOM は付けない）
+  function buildCsv(rows, machine) {
+    const header = ['日時', '機械ID・名前', '取り付け位置', 'メモ', '最大値(m/s²)', 'RMS(m/s²)',
+      'サンプル数', 'しきい値(m/s²)', '判定', '積算時間(秒)'];
+    const lines = [header.map(csvField).join(',')];
+    for (const row of rows) {
+      lines.push([
+        formatDateTime(row.t), machine.name, machine.position, machine.memo,
+        row.peak.toFixed(3), row.rms.toFixed(3), row.count, row.threshold,
+        RESULT_LABELS[row.result], Math.floor(row.totalMs / 1000)
+      ].map(csvField).join(','));
+    }
+    return lines.join('\r\n') + '\r\n';
+  }
+
   // ===== 計測ロジック END-COUNTER-LOGIC =====
 
   const STORAGE_KEY = 'vibrationmeter.v1';
   const DEFAULT_THRESHOLD = 0.5;
+  const DB_NAME = 'vibrationmeter';
+  const LOG_STORE = 'log';
+  const LOG_KEEP_MS = 24 * 60 * 60 * 1000;
+  const LOG_TRIM_EVERY = 600; // この回数の判定ごとに古い記録を消す
+  const GRAPH_SPAN_MS = 60 * 1000;
 
   const startBtn = document.getElementById('startBtn');
   const resetBtn = document.getElementById('resetBtn');
   const timeDisplay = document.getElementById('timeDisplay');
-  const secDisplay = document.getElementById('secDisplay');
   const currentVib = document.getElementById('currentVib');
   const statusEl = document.getElementById('status');
   const thresholdInput = document.getElementById('threshold');
   const thresholdError = document.getElementById('thresholdError');
   const wakeStatus = document.getElementById('wakeStatus');
   const storageStatus = document.getElementById('storageStatus');
+  const machineNameInput = document.getElementById('machineName');
+  const mountPositionInput = document.getElementById('mountPosition');
+  const machineMemoInput = document.getElementById('machineMemo');
+  const logStatus = document.getElementById('logStatus');
+  const csvBtn = document.getElementById('csvBtn');
+  const clearLogBtn = document.getElementById('clearLogBtn');
+  const graph = document.getElementById('graph');
 
   let isRunning = false;
   let timerInterval = null;
   let wakeLock = null;
   let threshold = DEFAULT_THRESHOLD;
   let counter = createCounter(0);
+  let machine = { name: '', position: '', memo: '' };
 
   // ----- 保存と読み込み -----
   function loadState() {
@@ -130,18 +241,200 @@
       if (saved && parseThreshold(String(saved.threshold)) !== null) {
         threshold = saved.threshold;
       }
+      if (saved && saved.machine && typeof saved.machine === 'object') {
+        machine = {
+          name: String(saved.machine.name || ''),
+          position: String(saved.machine.position || ''),
+          memo: String(saved.machine.memo || '')
+        };
+      }
     } catch (error) {
       storageStatus.textContent = '※保存データを読み込めませんでした。積算は 0 から始まります。';
     }
     thresholdInput.value = threshold;
+    machineNameInput.value = machine.name;
+    mountPositionInput.value = machine.position;
+    machineMemoInput.value = machine.memo;
   }
 
   function saveState() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ totalMs: counter.totalMs, threshold: threshold }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ totalMs: counter.totalMs, threshold: threshold, machine: machine }));
     } catch (error) {
       storageStatus.textContent = '※積算時間を保存できません（プライベートブラウズ等）。ページを閉じると積算が消えます。';
     }
+  }
+
+  // ----- 1秒ごとの記録（IndexedDB） -----
+  let logDb = null;
+  let logCount = 0;
+  let ticksSinceTrim = 0;
+
+  function idbRequest(request) {
+    return new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+
+  function logStore(mode) {
+    return logDb.transaction(LOG_STORE, mode).objectStore(LOG_STORE);
+  }
+
+  async function openLogDb() {
+    try {
+      const request = indexedDB.open(DB_NAME, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(LOG_STORE, { keyPath: 't' });
+      logDb = await idbRequest(request);
+      await trimLog();
+    } catch (error) {
+      logDb = null;
+      logStatus.textContent = '※この端末では記録を保存できません（プライベートブラウズ等）。';
+    }
+  }
+
+  async function refreshLogCount() {
+    logCount = await idbRequest(logStore('readonly').count());
+    updateLogStatus();
+  }
+
+  function updateLogStatus() {
+    logStatus.textContent = `記録: ${logCount}件（計測時間 ${formatDuration(logCount * 1000)} 相当）`;
+  }
+
+  async function trimLog() {
+    await idbRequest(logStore('readwrite').delete(IDBKeyRange.upperBound(Date.now() - LOG_KEEP_MS)));
+    await refreshLogCount();
+  }
+
+  function appendLog(row) {
+    if (!logDb) return;
+    idbRequest(logStore('readwrite').put(row)).then(() => {
+      logCount++;
+      ticksSinceTrim++;
+      if (ticksSinceTrim >= LOG_TRIM_EVERY) {
+        ticksSinceTrim = 0;
+        return trimLog();
+      }
+      updateLogStatus();
+    }).catch(() => {
+      logStatus.textContent = '※記録を保存できませんでした（端末の空き容量を確認してください）。';
+    });
+  }
+
+  function safeFileName(text) {
+    return text.trim().replace(/[\\/:*?"<>|\s]+/g, '_');
+  }
+
+  async function exportCsv() {
+    if (!logDb) {
+      alert('この端末では記録を保存できないため、書き出せません。');
+      return;
+    }
+    const rows = await idbRequest(logStore('readonly').getAll());
+    if (rows.length === 0) {
+      alert('記録がありません。計測すると1秒ごとに記録されます。');
+      return;
+    }
+    const csv = buildCsv(rows, machine);
+    // Excel で文字化けしないよう BOM を付ける
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv' });
+    const now = new Date();
+    const stamp = `${now.getFullYear()}${pad2(now.getMonth() + 1)}${pad2(now.getDate())}-` +
+      `${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`;
+    const name = safeFileName(machine.name);
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `vibration_${name ? name + '_' : ''}${stamp}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function clearLog() {
+    if (!logDb) return;
+    if (!confirm('振動の記録をすべて消去します。積算時間は消えません。よろしいですか？')) return;
+    await idbRequest(logStore('readwrite').clear());
+    await refreshLogCount();
+  }
+
+  // ----- 振動-時間グラフ -----
+  let samples = []; // { t: performance.now(), v: 振動の大きさ }
+  let graphFrame = null;
+
+  function drawGraph() {
+    const dpr = window.devicePixelRatio || 1;
+    const width = graph.clientWidth;
+    const height = graph.clientHeight;
+    if (graph.width !== Math.round(width * dpr) || graph.height !== Math.round(height * dpr)) {
+      graph.width = Math.round(width * dpr);
+      graph.height = Math.round(height * dpr);
+    }
+    const ctx = graph.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const now = performance.now();
+    const firstIndex = samples.findIndex((s) => s.t >= now - GRAPH_SPAN_MS);
+    samples = firstIndex === -1 ? [] : samples.slice(firstIndex);
+
+    let maxValue = 0;
+    for (const s of samples) if (s.v > maxValue) maxValue = s.v;
+    const yMax = Math.max(threshold * 1.5, maxValue * 1.1, 0.1);
+    const top = 14;
+    const bottom = height - 16;
+    const toX = (t) => width - ((now - t) / GRAPH_SPAN_MS) * width;
+    const toY = (v) => bottom - (v / yMax) * (bottom - top);
+
+    // 軸の目盛り
+    ctx.fillStyle = '#888';
+    ctx.font = '11px sans-serif';
+    ctx.textBaseline = 'top';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${yMax.toFixed(2)} m/s²`, 4, 1);
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('60秒前', 4, height - 1);
+    ctx.textAlign = 'right';
+    ctx.fillText('現在', width - 4, height - 1);
+    ctx.strokeStyle = '#ddd';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, bottom);
+    ctx.lineTo(width, bottom);
+    ctx.stroke();
+
+    // しきい値の線
+    ctx.strokeStyle = '#dc3545';
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(0, toY(threshold));
+    ctx.lineTo(width, toY(threshold));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 振動の大きさ
+    if (samples.length > 1) {
+      ctx.strokeStyle = '#007bff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      samples.forEach((s, i) => {
+        if (i === 0) ctx.moveTo(toX(s.t), toY(s.v));
+        else ctx.lineTo(toX(s.t), toY(s.v));
+      });
+      ctx.stroke();
+    }
+  }
+
+  function graphLoop() {
+    drawGraph();
+    graphFrame = requestAnimationFrame(graphLoop);
+  }
+
+  function stopGraphLoop() {
+    if (graphFrame !== null) cancelAnimationFrame(graphFrame);
+    graphFrame = null;
   }
 
   // ----- 画面の自動消灯防止 -----
@@ -184,6 +477,7 @@
       // 3軸(X, Y, Z)の合成加速度を計算
       const value = Math.sqrt(acc.x * acc.x + acc.y * acc.y + acc.z * acc.z);
       addSample(counter, value);
+      samples.push({ t: performance.now(), v: value });
       currentVib.textContent = value.toFixed(2);
     }
   }
@@ -192,11 +486,11 @@
   function startTimer() {
     startCounting(counter, performance.now());
     timerInterval = setInterval(() => {
-      const result = tick(counter, performance.now(), threshold);
-      if (result === 'active') {
+      const judged = tick(counter, performance.now(), threshold);
+      if (judged.result === 'active') {
         statusEl.textContent = "稼働中（振動検知）";
         statusEl.className = "status active";
-      } else if (result === 'idle') {
+      } else if (judged.result === 'idle') {
         statusEl.textContent = "待機中（振動なし）";
         statusEl.className = "status idle";
       } else {
@@ -205,18 +499,16 @@
       }
       updateDisplay();
       saveState();
+      appendLog({
+        t: Date.now(), peak: judged.peak, rms: judged.rms, count: judged.count,
+        threshold: threshold, result: judged.result, totalMs: counter.totalMs
+      });
     }, TICK_MS);
   }
 
-  // 時間・分の表示を更新
+  // 累計時間の表示を更新
   function updateDisplay() {
-    const totalSeconds = Math.floor(counter.totalMs / 1000);
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-
-    timeDisplay.textContent = `${hours}時間 ${minutes}分`;
-    secDisplay.textContent = `（詳細: ${seconds}秒）`;
+    timeDisplay.textContent = formatDuration(counter.totalMs);
   }
 
   // しきい値の入力。正の数のときだけ反映する
@@ -231,7 +523,19 @@
     thresholdError.textContent = '';
     threshold = value;
     saveState();
+    if (!isRunning) drawGraph();
   });
+
+  // 対象機器の情報。入力のたびに保存する
+  function bindMachineField(input, key) {
+    input.addEventListener('input', () => {
+      machine[key] = input.value;
+      saveState();
+    });
+  }
+  bindMachineField(machineNameInput, 'name');
+  bindMachineField(mountPositionInput, 'position');
+  bindMachineField(machineMemoInput, 'memo');
 
   // スタート・ストップボタンの処理
   startBtn.addEventListener('click', async () => {
@@ -250,17 +554,20 @@
         }
       }
 
+      samples = [];
       window.addEventListener('devicemotion', handleMotion);
       startTimer();
       isRunning = true;
       startBtn.textContent = "一時停止";
       startBtn.style.background = "#ffc107";
       startBtn.style.color = "#000";
+      graphLoop();
       requestWakeLock();
     } else {
       window.removeEventListener('devicemotion', handleMotion);
       clearInterval(timerInterval);
       isRunning = false;
+      stopGraphLoop();
       releaseWakeLock();
       saveState();
       startBtn.textContent = "計測再開";
@@ -279,8 +586,14 @@
     updateDisplay();
   });
 
+  csvBtn.addEventListener('click', exportCsv);
+  clearLogBtn.addEventListener('click', clearLog);
+  window.addEventListener('resize', () => { if (!isRunning) drawGraph(); });
+
   loadState();
   updateDisplay();
+  drawGraph();
+  openLogDb();
 </script>
 
 </body>
